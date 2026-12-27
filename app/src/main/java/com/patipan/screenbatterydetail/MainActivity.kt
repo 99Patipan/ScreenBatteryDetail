@@ -85,8 +85,8 @@ private fun ScreenBatteryApp(tracker: Tracker) {
                 }
                 LevelBattery(s.level, s.plugged)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    UsagePanel("จอเปิด", s.onMs, s.onDrain, Sun, SunInk, Modifier.weight(1f))
-                    UsagePanel("จอปิด", s.offMs, s.offDrain, Night, Color.White, Modifier.weight(1f))
+                    UsagePanel("จอเปิด", s.onMs, s.onDrain, s.level, Sun, SunInk, Modifier.weight(1f))
+                    UsagePanel("จอปิด", s.offMs, s.offDrain, s.level, Night, Color.White, Modifier.weight(1f))
                 }
                 Surface(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -128,7 +128,7 @@ private fun LevelBattery(level: Int, plugged: Boolean) {
 }
 
 @Composable
-private fun UsagePanel(title: String, ms: Long, drain: Int, color: Color, ink: Color, modifier: Modifier) {
+private fun UsagePanel(title: String, ms: Long, drain: Int, level: Int, color: Color, ink: Color, modifier: Modifier) {
     Surface(modifier, shape = RoundedCornerShape(20.dp), color = color, contentColor = ink) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, fontSize = 16.sp)
@@ -137,6 +137,11 @@ private fun UsagePanel(title: String, ms: Long, drain: Int, color: Color, ink: C
             // Too little time gives a meaningless rate.
             val rate = if (ms >= 600_000) String.format(Locale.US, "%.1f%% ต่อชม.", drain * 3_600_000.0 / ms) else "รอครบ 10 นาที"
             Text(rate, fontSize = 13.sp)
+            // Remaining time at this average rate, from the current level.
+            val left = if (ms >= 600_000 && drain > 0 && level >= 0) {
+                String.format(Locale.US, "อยู่ได้อีกราว %.1f ชม.", level * (ms / 3_600_000.0) / drain)
+            } else "ยังประมาณไม่ได้"
+            Text(left, fontSize = 13.sp)
         }
     }
 }
