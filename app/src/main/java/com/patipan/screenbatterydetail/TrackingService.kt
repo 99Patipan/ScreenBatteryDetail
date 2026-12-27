@@ -37,7 +37,7 @@ class TrackingService : Service() {
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
         val notification = Notification.Builder(this, "tracking")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("กำลังติดตามแบตเตอรี่")
             .setContentIntent(open)
             .setOngoing(true)
