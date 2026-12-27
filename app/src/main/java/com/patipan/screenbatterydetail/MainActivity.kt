@@ -1,30 +1,45 @@
 package com.patipan.screenbatterydetail
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.material3.ExperimentalMaterial3Api
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import rikka.shizuku.Shizuku
-import java.util.concurrent.TimeUnit
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val Teal = Color(0xFF00838F)
+private val Sun = Color(0xFFF5A623)
+private val SunInk = Color(0xFF2B1B00)
+private val Night = Color(0xFF263238)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         }
@@ -34,95 +49,144 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScreenBatteryApp(tracker: Tracker) {
-    val s = tracker.snapshot
-    var shizuku by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    val context = LocalContext.current
+private fun ScreenBatteryApp(tracker: Tracker) {
+    val colors = if (isSystemInDarkTheme()) {
+        darkColorScheme(
+            primary = Color(0xFF4DD0E1), background = Color(0xFF0E1A1D),
+            surface = Color(0xFF172629), onSurface = Color(0xFFE4F1F2)
+        )
+    } else {
+        lightColorScheme(
+            primary = Teal, background = Color(0xFFEDF6F7),
+            surface = Color.White, onSurface = Color(0xFF12272B)
+        )
+    }
     LaunchedEffect(Unit) {
         while (true) {
             tracker.tick()
             delay(1000)
         }
     }
-    LaunchedEffect(Unit) {
-        while (true) {
-            shizuku = try { Shizuku.pingBinder() && Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED } catch (_: Exception) { false }
-            delay(1500)
-        }
-    }
-    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF0097A7))) {
-        Scaffold(topBar = {
-            TopAppBar(title = { Text("Screen Battery Detail") })
-        }) { padding ->
+    MaterialTheme(colorScheme = colors) {
+        Scaffold(containerColor = MaterialTheme.colorScheme.background) { inset ->
+            val s = tracker.snapshot
             Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                Modifier.padding(inset).verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(if (s.fromFull) "ตั้งแต่แบตเตอรี่เต็มครั้งล่าสุด" else "ตั้งแต่เริ่มติดตาม", style = MaterialTheme.typography.titleMedium)
+                Column {
+                    Text("แบตเตอรี่", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    val since = if (s.startedAt == 0L) "รอข้อมูลแรก" else {
+                        val time = SimpleDateFormat("d MMM HH:mm", Locale("th", "TH")).format(Date(s.startedAt))
+                        (if (s.fromFull) "ตั้งแต่เต็มเมื่อ " else "ติดตามตั้งแต่ ") + time
+                    }
+                    Text(since)
+                }
+                LevelBattery(s.level, s.plugged)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatCard("Screen ON", "${s.onDrain}%", formatDuration(s.onMs), Color(0xFF16834A), Modifier.weight(1f))
-                    StatCard("Screen OFF", "${s.offDrain}%", formatDuration(s.offMs), Color(0xFF546E7A), Modifier.weight(1f))
+                    UsagePanel("จอเปิด", s.onMs, s.onDrain, Sun, SunInk, Modifier.weight(1f))
+                    UsagePanel("จอปิด", s.offMs, s.offDrain, Night, Color.White, Modifier.weight(1f))
                 }
-                Card {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("สถานะแบตเตอรี่", style = MaterialTheme.typography.titleMedium)
-                        Text(if (s.level < 0) "ระดับล่าสุด: -" else "ระดับล่าสุด: ${s.level}%")
-                        Text("ลดลงช่วงที่ไม่ได้ติดตาม: ${s.gapDrain}%")
-                        if (s.plugged) Text("กำลังเสียบชาร์จ (หยุดนับ)")
-                        Text("รอบที่เริ่มใหม่เมื่อเต็ม: ${s.cycles}")
-                        Text(if (s.screenOn) "หน้าจอ: เปิด" else "หน้าจอ: ปิด")
+                Surface(shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        InfoRow("ลดช่วงที่ไม่ได้ติดตาม", "${s.gapDrain}%")
+                        InfoRow("รอบชาร์จเต็มที่บันทึก", "${s.cycles}")
                     }
                 }
-                Card {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Shizuku / BatteryStats", style = MaterialTheme.typography.titleMedium)
-                        Text(if (shizuku) "Shizuku เชื่อมต่อและได้รับสิทธิ์" else "ยังไม่ได้เชื่อมต่อหรือยังไม่ได้ให้สิทธิ์")
-                        Button(onClick = {
-                            message = try {
-                                when {
-                                    !Shizuku.pingBinder() -> "ไม่พบ Shizuku กรุณาเปิดบริการก่อน"
-                                    Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED -> "ได้รับสิทธิ์แล้ว"
-                                    Shizuku.shouldShowRequestPermissionRationale() -> "สิทธิ์ถูกปฏิเสธ ให้อนุญาตในแอป Shizuku"
-                                    else -> { Shizuku.requestPermission(1001); "" }
-                                }
-                            } catch (_: Exception) { "ขอสิทธิ์ไม่สำเร็จ" }
-                        }) { Text("ขอสิทธิ์ Shizuku") }
-                        if (message.isNotEmpty()) Text(message)
-                        OutlinedButton(onClick = {
-                            try {
-                                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                            } catch (_: Exception) { message = "เปิดหน้าตั้งค่าไม่ได้" }
-                        }) { Text("ตั้งค่าไม่จำกัดแบตของแอป") }
-                        Text(
-                            "หมายเหตุ: รุ่นเริ่มต้นนี้แยกเวลาจอเปิด/ปิดจริงจากเหตุการณ์ระบบ และนับจุดเปอร์เซ็นต์แบตเตอรี่ที่ลดลงระหว่างแต่ละสถานะ ยังไม่ได้อ่านค่าพลังงาน mAh แบบแยกจาก BatteryStats จึงไม่ควรตีความเป็นสัดส่วนพลังงานที่แม่นยำ",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                Actions()
             }
         }
     }
 }
 
 @Composable
-fun StatCard(title: String, percent: String, duration: String, tint: Color, modifier: Modifier = Modifier) {
-    Card(modifier) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = tint)
-            Text(percent, style = MaterialTheme.typography.headlineLarge)
-            Text(duration, style = MaterialTheme.typography.bodyMedium)
-            Text("แบตเตอรี่ลดลง", style = MaterialTheme.typography.bodySmall)
+private fun LevelBattery(level: Int, plugged: Boolean) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.weight(1f).height(112.dp)
+                .border(4.dp, ink, RoundedCornerShape(24.dp)).padding(10.dp)
+        ) {
+            Box(
+                Modifier.fillMaxHeight().fillMaxWidth(level.coerceIn(0, 100) / 100f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (level in 0..20) Color(0xFFE5533D) else Teal)
+            )
+            Surface(
+                Modifier.align(Alignment.Center), shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (level < 0) "–" else "$level%", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                    if (plugged) Text("กำลังชาร์จ หยุดนับ", fontSize = 12.sp)
+                }
+            }
+        }
+        Box(Modifier.size(width = 10.dp, height = 40.dp).background(ink, RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)))
+    }
+}
+
+@Composable
+private fun UsagePanel(title: String, ms: Long, drain: Int, color: Color, ink: Color, modifier: Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(20.dp), color = color, contentColor = ink) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, fontSize = 16.sp)
+            Text(duration(ms), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("ใช้ไป $drain%")
+            // Too little time gives a meaningless rate.
+            val rate = if (ms >= 600_000) String.format(Locale.US, "%.1f%% ต่อชม.", drain * 3_600_000.0 / ms) else "รอครบ 10 นาที"
+            Text(rate, fontSize = 13.sp)
         }
     }
 }
 
-fun formatDuration(ms: Long): String {
-    val h = TimeUnit.MILLISECONDS.toHours(ms)
-    val m = TimeUnit.MILLISECONDS.toMinutes(ms) % 60
-    val sec = TimeUnit.MILLISECONDS.toSeconds(ms) % 60
-    return "${h}h ${m}m ${sec}s"
+private fun duration(ms: Long): String {
+    val total = ms / 1000
+    return if (total >= 3600) "${total / 3600} ชม. ${total % 3600 / 60} น." else "${total / 60} น. ${total % 60} วิ"
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, Modifier.weight(1f))
+        Text(value, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun Actions() {
+    val context = LocalContext.current
+    var message by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth()) {
+        Button(
+            onClick = {
+                try {
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                } catch (_: Exception) {
+                    message = "เปิดไม่ได้ ให้ตั้งค่าจากหน้าข้อมูลแอปแทน"
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("ตั้งค่าไม่จำกัดแบตของแอป") }
+        TextButton(
+            onClick = {
+                message = try {
+                    when {
+                        !Shizuku.pingBinder() -> "ไม่พบ Shizuku กรุณาเปิดบริการก่อน"
+                        Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> "ได้รับสิทธิ์แล้ว"
+                        Shizuku.shouldShowRequestPermissionRationale() -> "ให้อนุญาตในแอป Shizuku"
+                        else -> {
+                            Shizuku.requestPermission(1001)
+                            ""
+                        }
+                    }
+                } catch (_: Exception) {
+                    "ขอสิทธิ์ไม่สำเร็จ"
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("ขอสิทธิ์ Shizuku (ยังไม่จำเป็น)") }
+        if (message.isNotEmpty()) Text(message)
+    }
 }
